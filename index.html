@@ -1,0 +1,2509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>学习计划与打卡统计助手 Pro Max</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+background: linear-gradient(135deg, #f5f7fa 0%, #e3f2fd 100%);
+min-height: 100vh;
+}
+.btn { cursor: pointer; transition: all 0.3s; }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.card { transition: all 0.3s; }
+.card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
+.modal {
+display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;
+}
+.modal.active { display: flex; }
+.timer-running { animation: pulse 2s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+.progress-ring {
+transition: stroke-dashoffset 0.3s;
+transform: rotate(-90deg);
+transform-origin: 50% 50%;
+}
+.chart-container { position: relative; height: 300px; }
+.chart-container-tall { position: relative; height: 400px; }
+
+/* 开关样式 */
+.toggle-switch {
+position: relative;
+display: inline-block;
+width: 48px;
+height: 24px;
+}
+.toggle-switch input {
+opacity: 0;
+width: 0;
+height: 0;
+}
+.toggle-slider {
+position: absolute;
+cursor: pointer;
+top: 0;
+left: 0;
+right: 0;
+bottom: 0;
+background-color: #cbd5e1;
+transition: .3s;
+border-radius: 24px;
+}
+.toggle-slider:before {
+position: absolute;
+content: "";
+height: 18px;
+width: 18px;
+left: 3px;
+bottom: 3px;
+background-color: white;
+transition: .3s;
+border-radius: 50%;
+}
+input:checked + .toggle-slider {
+background-color: #3b82f6;
+}
+input:checked + .toggle-slider:before {
+transform: translateX(24px);
+}
+
+/* 密码强度指示器 */
+.password-strength {
+height: 4px;
+background: #e5e7eb;
+border-radius: 2px;
+overflow: hidden;
+margin-top: 8px;
+}
+.password-strength-bar {
+height: 100%;
+transition: width 0.3s, background-color 0.3s;
+}
+
+/* 数字滚动动画 */
+@keyframes countUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.banner-number {
+    animation: countUp 0.5s ease-out;
+    display: inline-block;
+    min-width: 60px;
+    text-align: center;
+}
+
+/* 数字跳动效果 */
+@keyframes numberPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+}
+
+.number-update {
+    animation: numberPulse 0.4s ease-in-out;
+}
+
+/* 火焰图标动画 */
+@keyframes flameFlicker {
+    0%, 100% { transform: scale(1) rotate(-5deg); }
+    50% { transform: scale(1.1) rotate(5deg); }
+}
+
+.flame-icon {
+    display: inline-block;
+    animation: flameFlicker 1.5s ease-in-out infinite;
+}
+</style>
+</head>
+<body>
+<div id="app">
+<!-- 顶部横幅 -->
+<div class="bg-gradient-to-r from-purple-600 via-pink-500 to-rose-500 text-white px-6 py-10 rounded-b-3xl shadow-2xl">
+    <div class="max-w-7xl mx-auto">
+        <div class="text-center mb-6">
+            <h1 class="text-4xl md:text-5xl font-bold mb-2 drop-shadow-lg">
+                ✨ 学习计划与打卡统计助手 ✨
+            </h1>
+            <div class="flex items-center justify-center gap-2 text-lg">
+                <div class="bg-white bg-opacity-20 backdrop-blur-sm px-4 py-2 rounded-full">
+                    <button onclick="openSettings()" class="flex items-center gap-2 hover:scale-105 transition-transform">
+                        <span id="userName">豆豆</span>
+                        <span>⚙️</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="bg-white bg-opacity-20 backdrop-blur-sm rounded-2xl p-4 text-center">
+            <div class="flex flex-wrap items-center justify-center gap-3 text-base md:text-lg">
+                <span class="flame-icon">🔥</span>
+                <span>你已坚持打卡</span>
+                <strong class="text-2xl md:text-3xl mx-1 bg-white bg-opacity-30 px-3 py-1 rounded-lg banner-number" id="continuousDays">0</strong>
+                <span>天</span>
+                <span class="hidden md:inline">|</span>
+                <span>已累计完成</span>
+                <strong class="text-2xl md:text-3xl mx-1 bg-white bg-opacity-30 px-3 py-1 rounded-lg banner-number" id="completedCount">0</strong>
+                <span>个学习计划！</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 统计卡片 -->
+<div class="max-w-7xl mx-auto px-4 -mt-6 mb-6">
+<div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+<div class="bg-white rounded-xl shadow-lg p-4 card">
+<div class="text-xs text-gray-600 mb-1">今日学习时间</div>
+<div class="text-2xl font-bold text-blue-600" id="todayStudyTime">0h</div>
+</div>
+<div class="bg-white rounded-xl shadow-lg p-4 card">
+<div class="text-xs text-gray-600 mb-1">运动户外时间</div>
+<div class="text-2xl font-bold text-green-600" id="todayExerciseTime">0h</div>
+</div>
+<div class="bg-white rounded-xl shadow-lg p-4 card">
+<div class="text-xs text-gray-600 mb-1">今日任务数量</div>
+<div class="text-2xl font-bold text-purple-600" id="taskProgress">0/0</div>
+</div>
+<div class="bg-white rounded-xl shadow-lg p-4 card">
+<div class="text-xs text-gray-600 mb-1">今日完成进度</div>
+<div class="text-2xl font-bold text-orange-600" id="completionRate">0%</div>
+</div>
+<div onclick="switchTab('stats')" class="bg-white rounded-xl shadow-lg p-4 card cursor-pointer">
+<div class="text-xs text-gray-600 mb-1">统计图表汇总</div>
+<div class="flex justify-center text-3xl">📊</div>
+</div>
+<div onclick="switchTab('achievements')" class="bg-white rounded-xl shadow-lg p-4 card cursor-pointer">
+<div class="text-xs text-gray-600 mb-1">荣誉勋章展示</div>
+<div class="flex justify-center text-3xl">🏆</div>
+</div>
+<div onclick="switchTab('scores')" class="bg-white rounded-xl shadow-lg p-4 card cursor-pointer">
+<div class="text-xs text-gray-600 mb-1">成绩统计追踪</div>
+<div class="flex justify-center text-3xl">📈</div>
+</div>
+<div onclick="switchTab('rewards')" class="bg-white rounded-xl shadow-lg p-4 card cursor-pointer">
+<div class="text-xs text-gray-600 mb-1">积分奖励商城</div>
+<div class="text-2xl font-bold text-cyan-600" id="userPointsDisplay">0</div>
+</div>
+</div>
+</div>
+
+<!-- 主内容区域 -->
+<div class="max-w-7xl mx-auto px-4 pb-6">
+<div class="bg-white rounded-2xl shadow-xl overflow-hidden">
+
+<!-- 学习计划标签页 -->
+<div id="tab-plan" class="tab-content">
+<div class="border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+<div class="flex items-center justify-between p-4">
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2 text-lg font-bold text-gray-800">
+<span>📅</span>
+学习计划
+</div>
+<div class="flex gap-2">
+<button onclick="filterTasks('all')" id="filter-all" class="px-3 py-1 rounded-full text-sm bg-blue-500 text-white">全部</button>
+<button onclick="filterTasks('active')" id="filter-active" class="px-3 py-1 rounded-full text-sm bg-gray-200 text-gray-700">进行中</button>
+<button onclick="filterTasks('completed')" id="filter-completed" class="px-3 py-1 rounded-full text-sm bg-gray-200 text-gray-700">已完成</button>
+</div>
+</div>
+<div class="flex gap-2">
+<button onclick="addTask()" class="bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-600 btn flex items-center gap-1">
+<span>➕</span>
+添加计划
+</button>
+<button onclick="clearAllPlansWithCheck()" class="bg-red-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-600 btn flex items-center gap-1">
+<span>🗑️</span>
+清空计划
+</button>
+</div>
+</div>
+</div>
+<div id="taskList" class="p-4 space-y-3"></div>
+</div>
+
+<!-- 学习数据统计标签页 -->
+<div id="tab-stats" class="tab-content" style="display:none;">
+<div class="border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+<div class="flex items-center justify-between p-4">
+<div class="flex items-center gap-2 text-lg font-bold text-gray-800">
+<span>📊</span>
+学习数据统计
+</div>
+<button onclick="switchTab('plan')" class="bg-blue-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-600 btn">
+← 返回计划
+</button>
+</div>
+</div>
+<div class="p-6">
+<!-- 日期选择 -->
+<div class="mb-6 flex items-center gap-4 bg-gray-50 p-4 rounded-xl">
+<label class="font-medium text-gray-700">选择日期范围：</label>
+<input type="date" id="statsStartDate" class="px-3 py-2 border border-gray-300 rounded-lg">
+<span>至</span>
+<input type="date" id="statsEndDate" class="px-3 py-2 border border-gray-300 rounded-lg">
+<button onclick="refreshStats()" class="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600">筛选</button>
+</div>
+
+<!-- 每日计划完成情况 -->
+<div class="mb-8 bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4">每日计划完成情况</h3>
+<div class="text-center mb-2">
+<span class="text-sm text-gray-600">完成率: </span>
+<span class="text-2xl font-bold text-green-600" id="overallCompletionRate">0%</span>
+</div>
+<div class="chart-container">
+<canvas id="dailyCompletionChart"></canvas>
+</div>
+</div>
+
+<!-- 每日时间分布 -->
+<div class="mb-8 bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4">每日学习时间 VS 运动时间 VS 娱乐时间</h3>
+<div class="chart-container">
+<canvas id="dailyTimeChart"></canvas>
+</div>
+</div>
+
+<!-- 分类用时占比 -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+<div class="bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4 text-center">各分类总用时占比</h3>
+<div class="chart-container">
+<canvas id="categoryPieChart"></canvas>
+</div>
+</div>
+<div class="bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4 text-center">各分类每日用时对比</h3>
+<div class="chart-container">
+<canvas id="categoryDailyChart"></canvas>
+</div>
+</div>
+</div>
+
+<!-- 操作按钮 -->
+<div class="mt-8 flex justify-center gap-4">
+<button onclick="backupData()" class="bg-green-500 text-white px-8 py-3 rounded-lg hover:bg-green-600 font-medium flex items-center gap-2">
+📥 备份数据
+</button>
+<button onclick="importData()" class="bg-purple-500 text-white px-8 py-3 rounded-lg hover:bg-purple-600 font-medium flex items-center gap-2">
+📤 导入数据
+</button>
+</div>
+</div>
+</div>
+
+<!-- 成绩分析标签页 -->
+<div id="tab-scores" class="tab-content" style="display:none;">
+<div class="border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+<div class="flex items-center justify-between p-4">
+<div class="flex items-center gap-2 text-lg font-bold text-gray-800">
+<span>📈</span>
+成绩分析
+</div>
+<div class="flex gap-2">
+<button onclick="openAddScore()" class="bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-600 btn">
+➕ 添加成绩
+</button>
+<button onclick="switchTab('scoreList')" class="bg-purple-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-purple-600 btn">
+📊 查看成绩
+</button>
+<button onclick="switchTab('plan')" class="bg-blue-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-600 btn">
+← 返回计划
+</button>
+</div>
+</div>
+</div>
+<div class="p-6">
+<!-- 日期选择 -->
+<div class="mb-6 flex items-center gap-4 bg-gray-50 p-4 rounded-xl">
+<label class="font-medium text-gray-700">开始日期：</label>
+<input type="date" id="scoreStartDate" class="px-3 py-2 border border-gray-300 rounded-lg">
+<label class="font-medium text-gray-700">结束日期：</label>
+<input type="date" id="scoreEndDate" class="px-3 py-2 border border-gray-300 rounded-lg">
+<button onclick="refreshScoreAnalysis()" class="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600">筛选</button>
+</div>
+
+<!-- 各科目成绩趋势 -->
+<div class="mb-8 bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4">各科目成绩趋势</h3>
+<div class="chart-container-tall">
+<canvas id="scoreTrendChart"></canvas>
+</div>
+</div>
+
+<!-- 雷达图和对比图 -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+<div class="bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4 text-center">各科目平均得分率</h3>
+<div class="chart-container">
+<canvas id="scoreRadarChart"></canvas>
+</div>
+</div>
+<div class="bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4 text-center">薄弱环节分析</h3>
+<div class="chart-container">
+<canvas id="weaknessRadarChart"></canvas>
+</div>
+</div>
+</div>
+
+<!-- 目标与实际成绩差距 -->
+<div class="mb-8 bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4">目标与实际成绩差距图</h3>
+<div class="chart-container-tall">
+<canvas id="targetGapChart"></canvas>
+</div>
+</div>
+
+<!-- 成绩位置直方图 -->
+<div class="mb-8 bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4">成绩位置直方图</h3>
+<div class="chart-container-tall">
+<canvas id="scorePositionChart"></canvas>
+</div>
+</div>
+
+<!-- 考试表现分析 -->
+<div class="bg-white border-2 border-gray-200 rounded-xl p-6">
+<h3 class="text-lg font-bold text-gray-800 mb-4 text-center">考试表现分析</h3>
+<div class="chart-container">
+<canvas id="performancePieChart"></canvas>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 成绩列表标签页 -->
+<div id="tab-scoreList" class="tab-content" style="display:none;">
+<div class="border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+<div class="flex items-center justify-between p-4">
+<div class="flex items-center gap-2 text-lg font-bold text-gray-800">
+<span>📊</span>
+成绩记录
+</div>
+<div class="flex gap-2">
+<button onclick="openAddScore()" class="bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-600 btn">
+➕ 添加成绩
+</button>
+<button onclick="switchTab('scores')" class="bg-purple-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-purple-600 btn">
+📈 成绩分析
+</button>
+<button onclick="switchTab('plan')" class="bg-blue-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-600 btn">
+← 返回计划
+</button>
+</div>
+</div>
+</div>
+<div id="scoreList" class="p-4 space-y-3"></div>
+</div>
+
+<!-- 成就系统标签页 -->
+<div id="tab-achievements" class="tab-content" style="display:none;">
+<div class="border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+<div class="flex items-center justify-between p-4">
+<div class="flex items-center gap-2 text-lg font-bold text-gray-800">
+<span>🏆</span>
+我的勋章墙
+</div>
+<button onclick="switchTab('plan')" class="bg-blue-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-600 btn">
+← 返回计划
+</button>
+</div>
+</div>
+<div id="achievementList" class="p-6"></div>
+</div>
+
+<!-- 积分奖励标签页 -->
+<div id="tab-rewards" class="tab-content" style="display:none;">
+<div class="border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+<div class="flex items-center justify-between p-4">
+<div class="flex items-center gap-2 text-lg font-bold text-gray-800">
+<span>🎁</span>
+积分奖励兑换
+<span class="ml-4 px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-bold">💰 当前积分: <span id="currentPoints">0</span></span>
+</div>
+<button onclick="switchTab('plan')" class="bg-blue-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-600 btn">
+← 返回计划
+</button>
+</div>
+</div>
+<div id="rewardList" class="p-6"></div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 添加任务弹窗 -->
+<div id="addTaskModal" class="modal">
+<div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full mx-4 max-h-screen overflow-y-auto">
+<div class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-2xl">
+<h2 class="text-xl font-bold">➕ 添加新计划</h2>
+<button onclick="closeAddTask()" class="text-white text-2xl hover:bg-white hover:bg-opacity-20 w-8 h-8 rounded-full">×</button>
+</div>
+<div class="p-6 space-y-4">
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">任务分类 <span class="text-red-500">*</span></label>
+<select id="taskCategory" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+<optgroup label="📚 学科类">
+<option value="语文">📖 语文</option>
+<option value="数学">🔢 数学</option>
+<option value="英语">🔤 英语</option>
+<option value="物理">⚛️ 物理</option>
+<option value="化学">🧪 化学</option>
+<option value="生物">🧬 生物</option>
+<option value="地理">🌍 地理</option>
+<option value="历史">📜 历史</option>
+<option value="政治">🏛️ 政治</option>
+</optgroup>
+<optgroup label="🎨 素养类">
+<option value="音乐">🎵 音乐</option>
+<option value="美术">🎨 美术</option>
+<option value="体育">⚽ 体育</option>
+<option value="编程">💻 编程</option>
+<option value="阅读">📚 课外阅读</option>
+</optgroup>
+<optgroup label="🏃 生活类">
+<option value="运动">🏃 运动锻炼</option>
+<option value="娱乐">🎮 娱乐</option>
+<option value="家务">🏠 家务劳动</option>
+<option value="其他">📝 其他</option>
+</optgroup>
+</select>
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">任务名称 <span class="text-red-500">*</span></label>
+<input id="taskName" type="text" placeholder="例如：完成数学作业第10-15题" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">任务说明</label>
+<textarea id="taskDesc" rows="3" placeholder="详细描述任务内容和要求..." class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+</div>
+<div class="grid grid-cols-2 gap-4">
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">预计用时（分钟）</label>
+<input id="taskDuration" type="number" value="30" min="5" max="300" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">任务优先级</label>
+<select id="taskPriority" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+<option value="high">🔴 高优先级</option>
+<option value="medium" selected>🟡 中优先级</option>
+<option value="low">🟢 低优先级</option>
+</select>
+</div>
+</div>
+<div class="flex justify-end gap-3 pt-4 border-t">
+<button onclick="closeAddTask()" class="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">取消</button>
+<button onclick="saveTask()" class="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">💾 保存</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 添加成绩弹窗 -->
+<div id="addScoreModal" class="modal">
+<div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full mx-4 max-h-screen overflow-y-auto">
+<div class="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-6 py-4 flex items-center justify-between rounded-t-2xl">
+<h2 class="text-xl font-bold">📈 添加考试成绩</h2>
+<button onclick="closeAddScore()" class="text-white text-2xl hover:bg-white hover:bg-opacity-20 w-8 h-8 rounded-full">×</button>
+</div>
+<div class="p-6 space-y-4">
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">科目 <span class="text-red-500">*</span></label>
+<select id="scoreSubject" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none">
+<option value="语文">语文</option>
+<option value="数学">数学</option>
+<option value="英语">英语</option>
+<option value="物理">物理</option>
+<option value="化学">化学</option>
+<option value="生物">生物</option>
+<option value="地理">地理</option>
+<option value="历史">历史</option>
+<option value="政治">政治</option>
+</select>
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">考试名称 <span class="text-red-500">*</span></label>
+<input id="scoreExamName" type="text" placeholder="例如：期中考试" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none">
+</div>
+<div class="grid grid-cols-4 gap-4">
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">我的分数</label>
+<input id="scoreMyScore" type="number" min="0" max="150" placeholder="85" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none">
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">满分</label>
+<input id="scoreMaxScore" type="number" value="100" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none">
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">班级平均</label>
+<input id="scoreAvgScore" type="number" placeholder="75" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none">
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">最高分</label>
+<input id="scoreTopScore" type="number" placeholder="98" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none">
+</div>
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">考试日期</label>
+<input id="scoreDate" type="date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none">
+</div>
+<div class="flex justify-end gap-3 pt-4 border-t">
+<button onclick="closeAddScore()" class="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">取消</button>
+<button onclick="addScore()" class="px-6 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors">💾 保存</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 计时器弹窗 -->
+<div id="timerModal" class="modal">
+<div class="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4">
+<div class="bg-gradient-to-r from-green-600 to-teal-600 text-white px-6 py-4 flex items-center justify-between rounded-t-2xl">
+<h2 class="text-xl font-bold">⏰ 学习计时器</h2>
+<button onclick="closeTimer()" class="text-white text-2xl hover:bg-white hover:bg-opacity-20 w-8 h-8 rounded-full">×</button>
+</div>
+<div class="p-8">
+<div class="text-center mb-6">
+<h3 class="text-lg font-bold text-gray-800 mb-2" id="timerTaskName">任务名称</h3>
+<p class="text-sm text-gray-600" id="timerTaskSubject">科目</p>
+</div>
+<div class="flex justify-center mb-6">
+<div class="relative">
+<svg width="200" height="200">
+<circle cx="100" cy="100" r="90" fill="none" stroke="#e5e7eb" stroke-width="10"/>
+<circle id="timerProgressCircle" cx="100" cy="100" r="90" fill="none" stroke="#10b981" stroke-width="10"
+stroke-dasharray="565.48" stroke-dashoffset="565.48" class="progress-ring"/>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center">
+<div class="text-4xl font-bold text-gray-800" id="timerDisplay">00:00</div>
+<div class="text-sm text-gray-500 mt-1" id="timerTarget">目标: 00:00</div>
+</div>
+</div>
+</div>
+<div class="flex justify-center gap-4">
+<button onclick="startTimer()" id="startBtn" class="px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors font-medium flex items-center gap-2">
+▶️ 开始
+</button>
+<button onclick="pauseTimer()" id="pauseBtn" class="px-6 py-3 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors font-medium hidden flex items-center gap-2">
+⏸️ 暂停
+</button>
+<button onclick="stopTimer()" id="stopBtn" class="px-6 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors font-medium flex items-center gap-2">
+⏹️ 结束
+</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 设置弹窗 -->
+<div id="settingsModal" class="modal">
+<div class="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4">
+<div class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-2xl">
+<h2 class="text-xl font-bold">⚙️ 设置</h2>
+<button onclick="closeSettings()" class="text-white text-2xl hover:bg-white hover:bg-opacity-20 w-8 h-8 rounded-full">×</button>
+</div>
+<div class="p-6 space-y-4">
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">用户名称：</label>
+<input id="settingUserName" type="text" value="豆豆" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+</div>
+
+<!-- 重置数据按钮 -->
+<div class="pt-4 border-t border-gray-200">
+<button onclick="resetAllData()" class="w-full bg-gradient-to-r from-red-500 to-pink-500 text-white px-6 py-3 rounded-lg hover:shadow-lg transition-all font-medium flex items-center justify-center gap-2">
+🔄 重置所有数据（恢复初始状态）
+</button>
+<p class="text-xs text-red-500 text-center mt-2">⚠️ 将清空所有学习计划、成绩、积分等数据</p>
+</div>
+
+<div class="pt-4 border-t border-gray-200">
+<button onclick="openParentPassword()" class="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white px-6 py-3 rounded-lg hover:shadow-lg transition-all font-medium flex items-center justify-center gap-2">
+🔐 家长密码设置
+</button>
+</div>
+
+<div class="flex justify-end gap-3 pt-4 border-t border-gray-200">
+<button onclick="closeSettings()" class="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">取消</button>
+<button onclick="saveSettings()" class="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">💾 保存设置</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 家长密码设置弹窗 -->
+<div id="parentPasswordModal" class="modal">
+<div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full mx-4 max-h-screen overflow-y-auto">
+<div class="bg-gradient-to-r from-blue-600 to-indigo-700 text-white px-6 py-4 flex items-center justify-between rounded-t-2xl">
+<h2 class="text-xl font-bold">🔐 家长密码设置</h2>
+<button onclick="closeParentPassword()" class="text-white text-2xl hover:bg-white hover:bg-opacity-20 w-8 h-8 rounded-full">×</button>
+</div>
+<div class="p-6 space-y-6">
+<!-- 当前密码状态显示 -->
+<div id="passwordStatusCard" class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border-2 border-blue-200">
+<div class="flex items-center justify-between">
+<div>
+<h3 class="font-bold text-gray-800 mb-1">密码状态</h3>
+<p class="text-sm text-gray-600" id="passwordStatusText">未设置密码</p>
+</div>
+<div class="text-4xl" id="passwordStatusIcon">🔓</div>
+</div>
+</div>
+
+<!-- 密码设置区域 -->
+<div class="space-y-4">
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">设置家长密码：</label>
+<input id="parentPasswordInput" type="password" placeholder="请输入 4-8 位数字或字母作为家长密码"
+class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:outline-none text-lg"
+maxlength="8">
+<div class="password-strength" id="passwordStrength">
+<div class="password-strength-bar" id="passwordStrengthBar"></div>
+</div>
+<p class="text-xs text-gray-500 mt-1" id="passwordHint">密码长度: 4-8位，仅支持数字和字母</p>
+</div>
+<div>
+<label class="block text-sm font-medium text-gray-700 mb-2">确认家长密码：</label>
+<input id="parentPasswordConfirm" type="password" placeholder="请再次输入家长密码"
+class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:outline-none text-lg"
+maxlength="8">
+<p class="text-xs mt-1" id="confirmHint"></p>
+</div>
+<div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded">
+<div class="flex items-start">
+<span class="text-2xl mr-3">⚠️</span>
+<div>
+<p class="text-sm font-medium text-yellow-800 mb-1">安全提示：</p>
+<ul class="text-xs text-yellow-700 space-y-1">
+<li>• 请勿使用重要账号的密码</li>
+<li>• 密码将以加密形式存储在本地</li>
+<li>• 忘记密码需清空浏览器数据重置</li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 操作权限设置 -->
+<div class="border-t pt-6">
+<div class="flex items-center justify-between mb-4">
+<h3 class="text-lg font-bold text-gray-800">操作权限设置</h3>
+<button onclick="toggleAllPermissions()" class="text-sm text-blue-600 hover:text-blue-800 font-medium">
+全部启用/禁用
+</button>
+</div>
+<p class="text-sm text-gray-600 mb-4">开启以下开关后，对应操作将需要验证家长密码：</p>
+
+<div class="space-y-3">
+<!-- 任务管理权限 -->
+<div class="bg-blue-50 rounded-lg p-4 border-2 border-blue-100">
+<h4 class="font-medium text-gray-800 mb-3 flex items-center gap-2">
+<span>📝</span> 任务管理权限
+</h4>
+<div class="space-y-2">
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">删除任务</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_deleteTask">
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">编辑任务</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_editTask">
+<span class="toggle-slider"></span>
+</label>
+</div>
+</div>
+</div>
+
+<!-- 成绩管理权限 -->
+<div class="bg-green-50 rounded-lg p-4 border-2 border-green-100">
+<h4 class="font-medium text-gray-800 mb-3 flex items-center gap-2">
+<span>📈</span> 成绩管理权限
+</h4>
+<div class="space-y-2">
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">删除成绩</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_deleteScore">
+<span class="toggle-slider"></span>
+</label>
+</div>
+</div>
+</div>
+
+<!-- 勋章管理权限 -->
+<div class="bg-yellow-50 rounded-lg p-4 border-2 border-yellow-100">
+<h4 class="font-medium text-gray-800 mb-3 flex items-center gap-2">
+<span>🏆</span> 勋章管理权限
+</h4>
+<div class="space-y-2">
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">添加勋章</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_addAchievement">
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">编辑勋章</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_editAchievement">
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">删除勋章</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_deleteAchievement">
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2 border-t border-yellow-200 mt-2 pt-2">
+<span class="text-sm text-gray-700 font-medium">清空全部勋章</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_clearAchievements" checked>
+<span class="toggle-slider"></span>
+</label>
+</div>
+</div>
+</div>
+
+<!-- 奖励管理权限 -->
+<div class="bg-purple-50 rounded-lg p-4 border-2 border-purple-100">
+<h4 class="font-medium text-gray-800 mb-3 flex items-center gap-2">
+<span>🎁</span> 奖励管理权限
+</h4>
+<div class="space-y-2">
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">添加奖励</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_addReward">
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">编辑奖励</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_editReward">
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700">删除奖励</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_deleteReward">
+<span class="toggle-slider"></span>
+</label>
+</div>
+</div>
+</div>
+
+<!-- 数据管理权限 -->
+<div class="bg-red-50 rounded-lg p-4 border-2 border-red-100">
+<h4 class="font-medium text-gray-800 mb-3 flex items-center gap-2">
+<span>🗑️</span> 数据管理权限（高风险操作）
+</h4>
+<div class="space-y-2">
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700 font-medium">清空学习计划</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_clearPlans" checked>
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700 font-medium">清空积分记录</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_clearPoints" checked>
+<span class="toggle-slider"></span>
+</label>
+</div>
+<div class="flex items-center justify-between py-2">
+<span class="text-sm text-gray-700 font-medium">清空成绩记录</span>
+<label class="toggle-switch">
+<input type="checkbox" id="perm_clearScores" checked>
+<span class="toggle-slider"></span>
+</label>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="flex justify-end gap-3 pt-4 border-t">
+<button onclick="closeParentPassword()" class="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">取消</button>
+<button onclick="clearParentPassword()" class="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">🗑️ 清除密码</button>
+<button onclick="saveParentPassword()" class="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">💾 保存设置</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 家长密码验证弹窗 -->
+<div id="passwordVerifyModal" class="modal">
+<div class="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4">
+<div class="bg-gradient-to-r from-orange-500 to-red-600 text-white px-6 py-4 flex items-center justify-between rounded-t-2xl">
+<h2 class="text-xl font-bold">🔐 需要家长验证</h2>
+<button onclick="closePasswordVerify()" class="text-white text-2xl hover:bg-white hover:bg-opacity-20 w-8 h-8 rounded-full">×</button>
+</div>
+<div class="p-6">
+<div class="text-center mb-6">
+<div class="text-6xl mb-4 animate-pulse">🔒</div>
+<p class="text-gray-700 mb-2 font-medium text-lg" id="verifyMessage">此操作需要家长密码验证</p>
+<p class="text-sm text-gray-500">请输入家长密码继续操作</p>
+</div>
+<div class="mb-6">
+<input id="passwordVerifyInput" type="password" placeholder="请输入家长密码"
+class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 focus:outline-none text-center text-lg"
+maxlength="8">
+<p class="text-xs text-red-500 mt-2 text-center" id="verifyError" style="display:none;"></p>
+</div>
+<div class="flex gap-3">
+<button onclick="closePasswordVerify()" class="flex-1 px-6 py-3 border-2 border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium">取消</button>
+<button onclick="verifyPassword()" class="flex-1 px-6 py-3 bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-lg hover:shadow-lg transition-all font-medium">✓ 验证</button>
+</div>
+<div class="mt-4 text-center">
+<p class="text-xs text-gray-400">忘记密码？清除浏览器数据可重置</p>
+</div>
+</div>
+</div>
+</div>
+
+<script>
+// ========== 数据结构 ==========
+let appData = {
+userName: '豆豆',
+userPoints: 0,
+continuousDays: 0,
+completedPlans: 0,
+startDate: new Date().toISOString().split('T')[0],
+lastCheckDate: new Date().toISOString().split('T')[0],
+tasks: [],
+scores: [],
+achievements: [
+{ id: 1, name: '时间小新芽', desc: '学习时间累计超50小时', icon: '🏅', unlocked: false },
+{ id: 2, name: '知识探险家', desc: '学习时间累计超80小时', icon: '🏅', unlocked: false },
+{ id: 3, name: '智慧萤火虫', desc: '学习时间累计超100小时', icon: '🏅', unlocked: false },
+{ id: 4, name: '星空小学霸', desc: '学习时间累计超150小时', icon: '🏅', unlocked: false },
+],
+rewards: [
+{ id: 1, name: '看书30分钟', icon: '📚', cost: 10, status: 'available' },
+{ id: 2, name: 'Switch半小时', icon: '🎮', cost: 100, status: 'insufficient' },
+{ id: 3, name: '美食奖励', icon: '🍕', cost: 50, status: 'available' },
+],
+parentPassword: '',
+permissions: {
+deleteTask: false,
+editTask: false,
+deleteScore: false,
+addAchievement: false,
+editAchievement: false,
+deleteAchievement: false,
+clearAchievements: true,
+clearPlans: true,
+addReward: false,
+editReward: false,
+deleteReward: false,
+clearPoints: true,
+clearScores: true
+}
+};
+
+// 密码验证回调
+let passwordVerifyCallback = null;
+let passwordAttempts = 0;
+
+// 计时器状态
+let timerState = {
+taskId: null, startTime: null, elapsedTime: 0, isRunning: false, interval: null
+};
+
+let currentFilter = 'all';
+let charts = {};
+
+// 颜色配置
+const colorClasses = {
+orange: { bg: 'bg-orange-500', light: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200' },
+green: { bg: 'bg-green-500', light: 'bg-green-50', text: 'text-green-700', border: 'border-green-200' },
+blue: { bg: 'bg-blue-500', light: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200' },
+red: { bg: 'bg-red-500', light: 'bg-red-50', text: 'text-red-700', border: 'border-red-200' },
+purple: { bg: 'bg-purple-500', light: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200' },
+teal: { bg: 'bg-teal-500', light: 'bg-teal-50', text: 'text-teal-700', border: 'border-teal-200' },
+pink: { bg: 'bg-pink-500', light: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200' },
+};
+
+const subjectColors = {
+'语文': 'red', '数学': 'blue', '英语': 'orange', '物理': 'purple', '化学': 'teal', '生物': 'green',
+'地理': 'blue', '历史': 'red', '政治': 'purple', '音乐': 'pink', '美术': 'purple', '体育': 'green',
+'编程': 'blue', '阅读': 'orange', '运动': 'green', '娱乐': 'pink', '家务': 'teal', '其他': 'gray'
+};
+
+const subjectIcons = {
+'语文': '📖', '数学': '🔢', '英语': '🔤', '物理': '⚛️', '化学': '🧪', '生物': '🧬',
+'地理': '🌍', '历史': '📜', '政治': '🏛️', '音乐': '🎵', '美术': '🎨', '体育': '⚽',
+'编程': '💻', '阅读': '📚', '运动': '🏃', '娱乐': '🎮', '家务': '🏠', '其他': '📝'
+};
+
+// Chart.js颜色配置
+const chartColors = {
+red: 'rgb(239, 68, 68)',
+blue: 'rgb(59, 130, 246)',
+green: 'rgb(34, 197, 94)',
+yellow: 'rgb(234, 179, 8)',
+purple: 'rgb(168, 85, 247)',
+orange: 'rgb(249, 115, 22)',
+pink: 'rgb(236, 72, 153)',
+teal: 'rgb(20, 184, 166)'
+};
+
+// ========== 数字滚动动画 ==========
+function animateNumber(element, start, end, duration) {
+if (start === end) {
+element.textContent = end;
+return;
+}
+
+let startTime = null;
+
+function animation(currentTime) {
+if (!startTime) startTime = currentTime;
+const progress = Math.min((currentTime - startTime) / duration, 1);
+
+const easeOutQuad = progress * (2 - progress);
+const current = Math.floor(easeOutQuad * (end - start) + start);
+
+element.textContent = current;
+
+if (progress < 1) {
+requestAnimationFrame(animation);
+} else {
+element.textContent = end;
+}
+}
+
+requestAnimationFrame(animation);
+}
+
+// 检查并更新连续打卡天数
+function checkAndUpdateDays() {
+const today = new Date().toISOString().split('T')[0];
+const lastCheck = new Date(appData.lastCheckDate);
+const todayDate = new Date(today);
+const diffTime = todayDate - lastCheck;
+const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+if (diffDays >= 1) {
+appData.continuousDays += diffDays;
+appData.lastCheckDate = today;
+saveData();
+updateTopBarAnimated();
+}
+}
+
+// 更新顶部横幅数字（带动画）
+function updateTopBarAnimated() {
+const daysElement = document.getElementById('continuousDays');
+const countElement = document.getElementById('completedCount');
+
+const currentDays = parseInt(daysElement.textContent) || 0;
+const currentCount = parseInt(countElement.textContent) || 0;
+
+const targetDays = appData.continuousDays;
+const targetCount = appData.completedPlans;
+
+if (currentDays !== targetDays) {
+daysElement.classList.add('number-update');
+animateNumber(daysElement, currentDays, targetDays, 1000);
+setTimeout(() => {
+daysElement.classList.remove('number-update');
+}, 400);
+}
+
+if (currentCount !== targetCount) {
+countElement.classList.add('number-update');
+animateNumber(countElement, currentCount, targetCount, 1000);
+setTimeout(() => {
+countElement.classList.remove('number-update');
+}, 400);
+}
+
+document.getElementById('userName').textContent = appData.userName;
+document.getElementById('userPointsDisplay').textContent = appData.userPoints;
+document.getElementById('currentPoints').textContent = appData.userPoints;
+}
+
+function updateTopBar() {
+updateTopBarAnimated();
+}
+
+// ========== 密码加密/解密（简单版） ==========
+function simpleEncrypt(text) {
+if (!text) return '';
+return btoa(text);
+}
+
+function simpleDecrypt(encrypted) {
+if (!encrypted) return '';
+try {
+return atob(encrypted);
+} catch (e) {
+return '';
+}
+}
+
+// ========== 家长密码功能 ==========
+function openParentPassword() {
+document.getElementById('parentPasswordInput').value = '';
+document.getElementById('parentPasswordConfirm').value = '';
+document.getElementById('confirmHint').textContent = '';
+document.getElementById('passwordHint').textContent = '密码长度: 4-8位,仅支持数字和字母';
+
+updatePasswordStatus();
+
+Object.keys(appData.permissions).forEach(key => {
+const checkbox = document.getElementById('perm_' + key);
+if (checkbox) {
+checkbox.checked = appData.permissions[key];
+}
+});
+
+document.getElementById('parentPasswordModal').classList.add('active');
+}
+
+function closeParentPassword() {
+document.getElementById('parentPasswordModal').classList.remove('active');
+}
+
+function updatePasswordStatus() {
+const hasPassword = appData.parentPassword && appData.parentPassword.length > 0;
+const statusText = document.getElementById('passwordStatusText');
+const statusIcon = document.getElementById('passwordStatusIcon');
+const statusCard = document.getElementById('passwordStatusCard');
+
+if (hasPassword) {
+statusText.textContent = '已设置密码 - 权限控制已启用';
+statusIcon.textContent = '🔐';
+statusCard.className = 'bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 border-2 border-green-300';
+} else {
+statusText.textContent = '未设置密码 - 所有操作无需验证';
+statusIcon.textContent = '🔓';
+statusCard.className = 'bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border-2 border-blue-200';
+}
+}
+
+function saveParentPassword() {
+const password = document.getElementById('parentPasswordInput').value.trim();
+const confirm = document.getElementById('parentPasswordConfirm').value.trim();
+
+if (!password && !confirm) {
+if (appData.parentPassword) {
+if (window.confirm('检测到输入为空。确定要清除家长密码吗？清除后所有权限控制将失效。')) {
+appData.parentPassword = '';
+alert('✓ 家长密码已清除！');
+updatePasswordStatus();
+}
+} else {
+alert('请输入密码或点击"清除密码"按钮');
+return;
+}
+} else {
+if (password.length < 4 || password.length > 8) {
+alert('❌ 密码长度必须为 4-8 位');
+return;
+}
+
+if (!/^[a-zA-Z0-9]+$/.test(password)) {
+alert('❌ 密码只能包含数字和字母，不支持特殊字符');
+return;
+}
+
+if (password !== confirm) {
+alert('❌ 两次输入的密码不一致，请重新输入');
+document.getElementById('parentPasswordConfirm').value = '';
+return;
+}
+
+appData.parentPassword = simpleEncrypt(password);
+alert('✓ 家长密码设置成功！\n\n提示：请妥善保管密码，忘记密码需清除浏览器数据重置。');
+updatePasswordStatus();
+}
+
+Object.keys(appData.permissions).forEach(key => {
+const checkbox = document.getElementById('perm_' + key);
+if (checkbox) {
+appData.permissions[key] = checkbox.checked;
+}
+});
+
+saveData();
+closeParentPassword();
+}
+
+function clearParentPassword() {
+if (!appData.parentPassword) {
+alert('当前未设置家长密码');
+return;
+}
+    
+if (window.confirm('⚠️ 确定要清除家长密码吗？\n\n清除后所有权限控制将失效，任何人都可以执行敏感操作。')) {
+appData.parentPassword = '';
+saveData();
+alert('✓ 家长密码已清除！');
+updatePasswordStatus();
+closeParentPassword();
+}
+}
+
+function requirePassword(permissionKey, message, callback) {
+if (!appData.parentPassword || appData.parentPassword.length === 0) {
+callback();
+return;
+}
+
+if (!appData.permissions[permissionKey]) {
+callback();
+return;
+}
+
+document.getElementById('verifyMessage').textContent = message;
+document.getElementById('passwordVerifyInput').value = '';
+document.getElementById('verifyError').style.display = 'none';
+document.getElementById('passwordVerifyModal').classList.add('active');
+passwordVerifyCallback = callback;
+passwordAttempts = 0;
+
+setTimeout(() => {
+document.getElementById('passwordVerifyInput').focus();
+}, 100);
+}
+
+function closePasswordVerify() {
+document.getElementById('passwordVerifyModal').classList.remove('active');
+document.getElementById('verifyError').style.display = 'none';
+passwordVerifyCallback = null;
+passwordAttempts = 0;
+}
+
+function verifyPassword() {
+const inputPassword = document.getElementById('passwordVerifyInput').value.trim();
+const storedPassword = simpleDecrypt(appData.parentPassword);
+const errorElement = document.getElementById('verifyError');
+
+if (inputPassword === storedPassword) {
+errorElement.style.display = 'none';
+closePasswordVerify();
+if (passwordVerifyCallback) {
+passwordVerifyCallback();
+passwordVerifyCallback = null;
+}
+passwordAttempts = 0;
+} else {
+passwordAttempts++;
+errorElement.textContent = `❌ 密码错误！(${passwordAttempts}/3)`;
+errorElement.style.display = 'block';
+document.getElementById('passwordVerifyInput').value = '';
+document.getElementById('passwordVerifyInput').focus();
+        
+if (passwordAttempts >= 3) {
+alert('密码错误次数过多，请稍后再试');
+closePasswordVerify();
+}
+}
+}
+
+function toggleAllPermissions() {
+const allChecked = Object.keys(appData.permissions).every(key => {
+const checkbox = document.getElementById('perm_' + key);
+return checkbox ? checkbox.checked : false;
+});
+
+Object.keys(appData.permissions).forEach(key => {
+const checkbox = document.getElementById('perm_' + key);
+if (checkbox) {
+checkbox.checked = !allChecked;
+}
+});
+}
+
+// ========== 初始化 ==========
+function init() {
+loadData();
+checkAndUpdateDays();
+renderAll();
+updateStats();
+initDatePickers();
+}
+
+function initDatePickers() {
+const today = new Date();
+const sevenDaysAgo = new Date(today);
+sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+const threeMonthsAgo = new Date(today);
+threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
+
+document.getElementById('statsStartDate').value = sevenDaysAgo.toISOString().split('T')[0];
+document.getElementById('statsEndDate').value = today.toISOString().split('T')[0];
+document.getElementById('scoreStartDate').value = threeMonthsAgo.toISOString().split('T')[0];
+document.getElementById('scoreEndDate').value = today.toISOString().split('T')[0];
+}
+
+// ========== 本地存储 ==========
+function saveData() {
+try {
+localStorage.setItem('studyAppDataProMax', JSON.stringify(appData));
+console.log('数据已保存到localStorage');
+} catch (e) {
+console.error('数据保存失败:', e);
+alert('数据保存失败，可能是存储空间不足');
+}
+}
+
+function loadData() {
+const saved = localStorage.getItem('studyAppDataProMax');
+if (saved) {
+try {
+const loaded = JSON.parse(saved);
+if (!loaded.permissions) {
+loaded.permissions = appData.permissions;
+}
+if (!loaded.parentPassword) {
+loaded.parentPassword = '';
+}
+if (!loaded.startDate) {
+loaded.startDate = new Date().toISOString().split('T')[0];
+}
+if (!loaded.lastCheckDate) {
+loaded.lastCheckDate = new Date().toISOString().split('T')[0];
+}
+if (loaded.continuousDays === undefined) {
+loaded.continuousDays = 0;
+}
+if (loaded.completedPlans === undefined) {
+loaded.completedPlans = 0;
+}
+Object.keys(appData.permissions).forEach(key => {
+if (loaded.permissions[key] === undefined) {
+loaded.permissions[key] = appData.permissions[key];
+}
+});
+appData = loaded;
+console.log('数据已从localStorage加载', appData);
+} catch (e) {
+console.error('数据加载失败:', e);
+}
+}
+}
+
+// ========== 渲染函数 ==========
+function renderAll() {
+renderTasks();
+renderScores();
+renderAchievements();
+renderRewards();
+updateTopBar();
+}
+
+function updateStats() {
+const today = new Date().toDateString();
+const todayTasks = appData.tasks.filter(t => {
+const taskDate = new Date(t.createdAt || Date.now()).toDateString();
+return taskDate === today;
+});
+
+const completed = todayTasks.filter(t => t.completed).length;
+const total = todayTasks.length;
+const rate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+const totalStudyTime = todayTasks.filter(t => t.completed && t.subject !== '运动' && t.subject !== '娱乐').reduce((sum, t) => sum + (t.actualTime || 0), 0);
+const exerciseTime = todayTasks.filter(t => t.completed && t.subject === '运动').reduce((sum, t) => sum + (t.actualTime || 0), 0);
+
+document.getElementById('todayStudyTime').textContent = (totalStudyTime / 60).toFixed(1) + 'h';
+document.getElementById('todayExerciseTime').textContent = (exerciseTime / 60).toFixed(1) + 'h';
+document.getElementById('taskProgress').textContent = `${completed}/${total}`;
+document.getElementById('completionRate').textContent = rate + '%';
+}
+
+// ========== 任务管理 ==========
+function filterTasks(filter) {
+currentFilter = filter;
+document.querySelectorAll('[id^="filter-"]').forEach(btn => {
+btn.className = 'px-3 py-1 rounded-full text-sm bg-gray-200 text-gray-700';
+});
+document.getElementById('filter-' + filter).className = 'px-3 py-1 rounded-full text-sm bg-blue-500 text-white';
+renderTasks();
+}
+
+function renderTasks() {
+const taskList = document.getElementById('taskList');
+let filteredTasks = appData.tasks;
+
+if (currentFilter === 'active') {
+filteredTasks = appData.tasks.filter(t => !t.completed);
+} else if (currentFilter === 'completed') {
+filteredTasks = appData.tasks.filter(t => t.completed);
+}
+
+const priorityOrder = { 'high': 0, 'medium': 1, 'low': 2 };
+filteredTasks.sort((a, b) => {
+if (a.completed !== b.completed) return a.completed ? 1 : -1;
+return priorityOrder[a.priority] - priorityOrder[b.priority];
+});
+
+if (filteredTasks.length === 0) {
+taskList.innerHTML = `
+<div class="p-12 text-center">
+<div class="text-6xl mb-4">🎉</div>
+<h3 class="text-xl font-bold text-gray-800 mb-2">暂无任务</h3>
+<p class="text-gray-600">点击"添加计划"按钮创建新任务吧！</p>
+</div>
+`;
+return;
+}
+
+taskList.innerHTML = filteredTasks.slice(0, 20).map(task => {
+const colors = colorClasses[task.color] || colorClasses.blue;
+const priorityBadge = {
+'high': '<span class="text-xs bg-red-100 text-red-600 px-2 py-1 rounded">🔴 高</span>',
+'medium': '<span class="text-xs bg-yellow-100 text-yellow-600 px-2 py-1 rounded">🟡 中</span>',
+'low': '<span class="text-xs bg-green-100 text-green-600 px-2 py-1 rounded">🟢 低</span>'
+};
+
+return `
+<div class="flex border-2 ${colors.border} rounded-xl overflow-hidden hover:shadow-lg transition-all ${task.completed ? 'opacity-60' : ''}">
+<div class="${colors.bg} w-24 flex flex-col items-center justify-center text-white p-3">
+<div class="text-2xl mb-1">${task.icon}</div>
+<div class="text-xs font-bold text-center">${task.subject}</div>
+</div>
+<div class="flex-1 p-4 ${colors.light}">
+<div class="flex items-center gap-2 mb-1">
+<h3 class="font-bold text-gray-800 ${task.completed ? 'line-through' : ''}">${task.title}</h3>
+${priorityBadge[task.priority]}
+${task.completed ? '<span class="text-xs bg-green-100 text-green-600 px-2 py-1 rounded">✓ 已完成</span>' : ''}
+</div>
+<p class="text-sm text-gray-600">${task.content}</p>
+<div class="flex gap-4 text-xs mt-2">
+<span class="text-blue-600">⏱️ 预计: ${task.duration}分钟</span>
+${task.actualTime ? `<span class="text-green-600">✓ 实际: ${task.actualTime}分钟</span>` : ''}
+</div>
+</div>
+<div class="w-36 bg-white p-3 flex flex-col items-center justify-center gap-2 border-l-2 border-gray-100">
+${!task.completed ? `
+<button onclick="openTimerForTask(${task.id})" class="bg-blue-500 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-blue-600 transition-colors w-full">
+⏰ 开始计时
+</button>
+<button onclick="completeTask(${task.id})" class="bg-green-500 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-green-600 transition-colors w-full">
+✓ 直接完成
+</button>
+` : `
+<div class="text-green-600 text-2xl">✓</div>
+<div class="text-xs text-gray-500">已完成</div>
+`}
+<button onclick="deleteTaskWithCheck(${task.id})" class="text-red-500 text-xs hover:underline mt-1">
+🗑️ 删除
+</button>
+</div>
+</div>
+`;
+}).join('');
+
+updateStats();
+}
+
+function addTask() {
+openAddTask();
+}
+
+function openAddTask() {
+document.getElementById('addTaskModal').classList.add('active');
+}
+
+function closeAddTask() {
+document.getElementById('addTaskModal').classList.remove('active');
+document.getElementById('taskName').value = '';
+document.getElementById('taskDesc').value = '';
+document.getElementById('taskDuration').value = '30';
+}
+
+function saveTask() {
+const category = document.getElementById('taskCategory').value;
+const name = document.getElementById('taskName').value.trim();
+const desc = document.getElementById('taskDesc').value.trim();
+const duration = parseInt(document.getElementById('taskDuration').value);
+const priority = document.getElementById('taskPriority').value;
+
+if (!name) {
+alert('请输入任务名称');
+return;
+}
+
+const newTask = {
+id: Date.now(),
+title: name,
+subject: category,
+icon: subjectIcons[category] || '📝',
+color: subjectColors[category] || 'blue',
+content: desc || '暂无说明',
+duration: duration,
+priority: priority,
+completed: false,
+actualTime: 0,
+createdAt: Date.now()
+};
+
+appData.tasks.unshift(newTask);
+saveData();
+closeAddTask();
+renderTasks();
+alert('✓ 任务添加成功！');
+}
+
+function completeTask(id, actualTime = null) {
+appData.tasks = appData.tasks.map(t => {
+if (t.id === id) {
+t.completed = true;
+t.completedAt = Date.now();
+if (actualTime !== null) {
+t.actualTime = actualTime;
+} else if (!t.actualTime) {
+t.actualTime = t.duration;
+}
+}
+return t;
+});
+
+appData.userPoints += 10;
+appData.completedPlans++;
+
+saveData();
+renderTasks();
+updateTopBarAnimated();
+alert('🎉 任务完成！获得10积分！');
+}
+
+function deleteTaskWithCheck(id) {
+requirePassword('deleteTask', '删除任务需要家长密码验证', () => {
+deleteTask(id);
+});
+}
+
+function deleteTask(id) {
+if (!confirm('确定要删除这个任务吗？')) return;
+appData.tasks = appData.tasks.filter(t => t.id !== id);
+saveData();
+renderTasks();
+alert('✓ 任务已删除');
+}
+
+// ========== 计时器功能 ==========
+function openTimerForTask(taskId) {
+const task = appData.tasks.find(t => t.id === taskId);
+if (!task) return;
+
+timerState.taskId = taskId;
+timerState.elapsedTime = 0;
+timerState.isRunning = false;
+
+document.getElementById('timerTaskName').textContent = task.title;
+document.getElementById('timerTaskSubject').textContent = task.subject;
+document.getElementById('timerTarget').textContent = `目标: ${task.duration}分钟`;
+document.getElementById('timerDisplay').textContent = '00:00';
+
+updateTimerProgress();
+
+document.getElementById('startBtn').classList.remove('hidden');
+document.getElementById('pauseBtn').classList.add('hidden');
+
+document.getElementById('timerModal').classList.add('active');
+}
+
+function closeTimer() {
+if (timerState.isRunning) {
+if (!confirm('计时器正在运行，确定要关闭吗？')) return;
+stopTimer();
+}
+document.getElementById('timerModal').classList.remove('active');
+}
+
+function startTimer() {
+if (timerState.isRunning) return;
+timerState.isRunning = true;
+timerState.startTime = Date.now() - (timerState.elapsedTime * 1000);
+
+document.getElementById('startBtn').classList.add('hidden');
+document.getElementById('pauseBtn').classList.remove('hidden');
+
+timerState.interval = setInterval(() => {
+timerState.elapsedTime = Math.floor((Date.now() - timerState.startTime) / 1000);
+updateTimerDisplay();
+updateTimerProgress();
+}, 1000);
+}
+
+function pauseTimer() {
+if (!timerState.isRunning) return;
+timerState.isRunning = false;
+clearInterval(timerState.interval);
+
+document.getElementById('startBtn').classList.remove('hidden');
+document.getElementById('pauseBtn').classList.add('hidden');
+}
+
+function stopTimer() {
+clearInterval(timerState.interval);
+
+const minutes = Math.floor(timerState.elapsedTime / 60);
+
+if (minutes > 0 && timerState.taskId) {
+if (confirm(`本次学习用时 ${minutes} 分钟，确认完成任务吗？`)) {
+completeTask(timerState.taskId, minutes);
+}
+}
+
+timerState = { taskId: null, startTime: null, elapsedTime: 0, isRunning: false, interval: null };
+document.getElementById('timerModal').classList.remove('active');
+}
+
+function updateTimerDisplay() {
+const minutes = Math.floor(timerState.elapsedTime / 60);
+const seconds = timerState.elapsedTime % 60;
+document.getElementById('timerDisplay').textContent =
+`${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function updateTimerProgress() {
+const task = appData.tasks.find(t => t.id === timerState.taskId);
+if (!task) return;
+const targetSeconds = task.duration * 60;
+const progress = Math.min(timerState.elapsedTime / targetSeconds, 1);
+const circumference = 2 * Math.PI * 90;
+const offset = circumference * (1 - progress);
+document.getElementById('timerProgressCircle').style.strokeDashoffset = offset;
+}
+
+// ========== 成绩管理 ==========
+function renderScores() {
+const scoreList = document.getElementById('scoreList');
+if (appData.scores.length === 0) {
+scoreList.innerHTML = `
+<div class="p-12 text-center">
+<div class="text-6xl mb-4">📈</div>
+<h3 class="text-xl font-bold text-gray-800 mb-2">暂无成绩记录</h3>
+<p class="text-gray-600">点击"添加成绩"按钮记录考试成绩吧！</p>
+</div>
+`;
+return;
+}
+
+const sortedScores = [...appData.scores].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+scoreList.innerHTML = sortedScores.slice(0, 20).map(score => {
+const colors = colorClasses[score.color] || colorClasses.blue;
+const percentage = Math.round((score.myScore / score.maxScore) * 100);
+const level = percentage >= 90 ? '优秀' : percentage >= 80 ? '良好' : percentage >= 60 ? '及格' : '待提高';
+const levelColor = percentage >= 90 ? 'bg-green-100 text-green-600' : percentage >= 80 ? 'bg-blue-100 text-blue-600' : percentage >= 60 ? 'bg-yellow-100 text-yellow-600' : 'bg-red-100 text-red-600';
+
+return `
+<div class="flex border-2 ${colors.border} rounded-xl overflow-hidden hover:shadow-lg transition-all">
+<div class="${colors.bg} w-20 flex items-center justify-center text-white p-3">
+<div class="text-sm font-bold text-center">${score.subject}</div>
+</div>
+<div class="flex-1 p-4 ${colors.light}">
+<div class="flex items-center justify-between mb-2">
+<h3 class="font-bold text-gray-800 text-lg">${score.examName}</h3>
+<span class="text-xs text-gray-500">${score.date}</span>
+</div>
+<div class="grid grid-cols-4 gap-4 text-sm">
+<div><span class="text-gray-600">满分:</span> <span class="font-bold">${score.maxScore}</span></div>
+<div><span class="text-gray-600">最高分:</span> <span class="font-bold">${score.topScore || '-'}</span></div>
+<div><span class="text-gray-600">平均分:</span> <span class="font-bold">${score.avgScore}</span></div>
+<div><span class="text-gray-600">我的分数:</span> <span class="font-bold ${colors.text}">${score.myScore}</span></div>
+</div>
+</div>
+<div class="w-32 bg-white p-4 flex flex-col items-center justify-center border-l-2 border-gray-100">
+<div class="text-3xl font-bold ${colors.text}">${score.myScore}</div>
+<div class="text-sm text-gray-500">/${score.maxScore}</div>
+<div class="mt-2 px-3 py-1 rounded-full text-sm font-medium ${levelColor}">
+${level}
+</div>
+<button onclick="deleteScoreWithCheck(${score.id})" class="text-red-500 text-xs hover:underline mt-2">
+🗑️ 删除
+</button>
+</div>
+</div>
+`;
+}).join('');
+}
+
+function openAddScore() {
+document.getElementById('addScoreModal').classList.add('active');
+document.getElementById('scoreDate').value = new Date().toISOString().split('T')[0];
+}
+
+function closeAddScore() {
+document.getElementById('addScoreModal').classList.remove('active');
+}
+
+function addScore() {
+const subject = document.getElementById('scoreSubject').value;
+const examName = document.getElementById('scoreExamName').value.trim();
+const myScore = parseInt(document.getElementById('scoreMyScore').value);
+const maxScore = parseInt(document.getElementById('scoreMaxScore').value);
+const avgScore = parseInt(document.getElementById('scoreAvgScore').value);
+const topScore = parseInt(document.getElementById('scoreTopScore').value);
+const date = document.getElementById('scoreDate').value;
+
+if (!examName || !myScore) {
+alert('请填写考试名称和分数');
+return;
+}
+
+const newScore = {
+id: Date.now(),
+subject: subject,
+color: subjectColors[subject] || 'blue',
+examName: examName,
+date: date,
+maxScore: maxScore,
+myScore: myScore,
+avgScore: avgScore || 0,
+topScore: topScore || maxScore
+};
+
+appData.scores.push(newScore);
+
+if ((myScore / maxScore) >= 0.9) {
+appData.userPoints += 20;
+alert('🎉 成绩添加成功！优秀成绩额外奖励20积分！');
+} else {
+alert('✓ 成绩添加成功！');
+}
+
+saveData();
+closeAddScore();
+renderScores();
+updateTopBar();
+}
+
+function deleteScoreWithCheck(id) {
+requirePassword('deleteScore', '删除成绩需要家长密码验证', () => {
+deleteScore(id);
+});
+}
+
+function deleteScore(id) {
+if (!confirm('确定要删除这条成绩记录吗？')) return;
+appData.scores = appData.scores.filter(s => s.id !== id);
+saveData();
+renderScores();
+alert('✓ 成绩已删除');
+}
+
+// ========== 成就与奖励 ==========
+function renderAchievements() {
+const achievementList = document.getElementById('achievementList');
+achievementList.innerHTML = `
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+${appData.achievements.map(ach => `
+<div class="relative rounded-2xl border-4 ${ach.unlocked ? 'border-yellow-400 bg-gradient-to-br from-yellow-50 to-orange-50' : 'border-gray-300 bg-gray-50'} p-6 ${ach.unlocked ? 'shadow-lg transform hover:scale-105' : ''} transition-all">
+${!ach.unlocked ? '<div class="absolute top-4 right-4 text-gray-400">🔒</div>' : ''}
+<div class="text-6xl mb-4 text-center ${ach.unlocked ? '' : 'grayscale opacity-40'}">${ach.icon}</div>
+<h3 class="text-lg font-bold text-center mb-2 ${ach.unlocked ? 'text-gray-800' : 'text-gray-400'}">${ach.name}</h3>
+<p class="text-sm text-center ${ach.unlocked ? 'text-gray-600' : 'text-gray-400'}">${ach.desc}</p>
+${ach.unlocked ? '<div class="mt-4 flex justify-center"><div class="bg-yellow-500 text-white px-4 py-1 rounded-full text-sm font-medium">🏆 已解锁</div></div>' : ''}
+</div>
+`).join('')}
+</div>
+`;
+}
+
+function renderRewards() {
+const rewardList = document.getElementById('rewardList');
+
+appData.rewards = appData.rewards.map(reward => {
+if (reward.status !== 'redeemed') {
+reward.status = appData.userPoints >= reward.cost ? 'available' : 'insufficient';
+}
+return reward;
+});
+
+rewardList.innerHTML = `
+<div class="mb-6 p-4 bg-yellow-50 border-2 border-yellow-200 rounded-xl">
+<h3 class="text-lg font-bold text-gray-800 mb-2">💡 积分获取规则</h3>
+<ul class="text-sm text-gray-600 space-y-1">
+<li>✓ 完成一个学习任务：+10积分</li>
+<li>✓ 连续打卡7天：+50积分</li>
+<li>✓ 考试成绩超过90分：+20积分</li>
+</ul>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+${appData.rewards.map(reward => `
+<div class="relative border-2 border-gray-200 rounded-2xl overflow-hidden hover:shadow-lg transition-all">
+${reward.status === 'redeemed' ? '<div class="absolute top-3 right-3 bg-red-100 text-red-600 px-3 py-1 rounded-full text-xs font-medium z-10">已兑换</div>' : ''}
+<div class="p-6 ${reward.status === 'redeemed' ? 'opacity-50' : ''}">
+<div class="text-6xl text-center mb-4">${reward.icon}</div>
+<h3 class="text-lg font-bold text-center text-gray-800 mb-2">${reward.name}</h3>
+<div class="text-center mb-4">
+<span class="text-2xl font-bold text-orange-600">${reward.cost}</span>
+<span class="text-sm text-gray-600 ml-1">积分</span>
+</div>
+${reward.status === 'redeemed'
+? '<button disabled class="w-full bg-gray-200 text-gray-500 px-6 py-3 rounded-lg font-medium cursor-not-allowed">已兑完</button>'
+: reward.status === 'available'
+? `<button onclick="redeemReward(${reward.id})" class="w-full bg-gradient-to-r from-purple-500 to-indigo-600 text-white px-6 py-3 rounded-lg font-medium hover:shadow-lg transition-all">🎁 兑换</button>`
+: '<button disabled class="w-full bg-red-100 text-red-600 px-6 py-3 rounded-lg font-medium cursor-not-allowed">积分不足</button>'
+}
+</div>
+</div>
+`).join('')}
+</div>
+`;
+}
+
+function redeemReward(id) {
+const reward = appData.rewards.find(r => r.id === id);
+if (!reward || appData.userPoints < reward.cost) {
+alert('积分不足！继续加油完成任务吧！');
+return;
+}
+
+if (!confirm(`确定要花费 ${reward.cost} 积分兑换"${reward.name}"吗？`)) return;
+
+appData.userPoints -= reward.cost;
+reward.status = 'redeemed';
+
+saveData();
+renderRewards();
+updateTopBar();
+alert(`🎉 兑换成功！享受你的奖励吧！`);
+}
+
+// ========== 统计图表 ==========
+function refreshStats() {
+renderDailyCompletionChart();
+renderDailyTimeChart();
+renderCategoryPieChart();
+renderCategoryDailyChart();
+}
+
+function renderDailyCompletionChart() {
+const ctx = document.getElementById('dailyCompletionChart');
+if (!ctx) return;
+
+const startDate = new Date(document.getElementById('statsStartDate').value);
+const endDate = new Date(document.getElementById('statsEndDate').value);
+
+const dates = [];
+const planned = [];
+const completed = [];
+
+for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+const dateStr = d.toDateString();
+dates.push((d.getMonth() + 1) + '/' + d.getDate());
+
+const dayTasks = appData.tasks.filter(t => {
+const taskDate = new Date(t.createdAt || Date.now()).toDateString();
+return taskDate === dateStr;
+});
+
+planned.push(dayTasks.length);
+completed.push(dayTasks.filter(t => t.completed).length);
+}
+
+const totalPlanned = planned.reduce((a, b) => a + b, 0);
+const totalCompleted = completed.reduce((a, b) => a + b, 0);
+const rate = totalPlanned > 0 ? Math.round((totalCompleted / totalPlanned) * 100) : 0;
+document.getElementById('overallCompletionRate').textContent = rate + '%';
+
+if (charts.dailyCompletion) charts.dailyCompletion.destroy();
+
+charts.dailyCompletion = new Chart(ctx, {
+type: 'bar',
+data: {
+labels: dates,
+datasets: [{
+label: '计划数量',
+data: planned,
+backgroundColor: chartColors.blue,
+}, {
+label: '完成数量',
+data: completed,
+backgroundColor: chartColors.green,
+}]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'top' },
+tooltip: { mode: 'index', intersect: false }
+},
+scales: {
+y: { beginAtZero: true, ticks: { stepSize: 1 } }
+}
+}
+});
+}
+
+function renderDailyTimeChart() {
+const ctx = document.getElementById('dailyTimeChart');
+if (!ctx) return;
+
+const startDate = new Date(document.getElementById('statsStartDate').value);
+const endDate = new Date(document.getElementById('statsEndDate').value);
+
+const dates = [];
+const studyTime = [];
+const exerciseTime = [];
+const entertainTime = [];
+
+for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+const dateStr = d.toDateString();
+dates.push((d.getMonth() + 1) + '/' + d.getDate());
+
+const dayTasks = appData.tasks.filter(t => {
+const taskDate = new Date(t.createdAt || Date.now()).toDateString();
+return taskDate === dateStr && t.completed;
+});
+
+const study = dayTasks.filter(t => t.subject !== '运动' && t.subject !== '娱乐').reduce((sum, t) => sum + (t.actualTime || 0), 0) / 60;
+const exercise = dayTasks.filter(t => t.subject === '运动').reduce((sum, t) => sum + (t.actualTime || 0), 0) / 60;
+const entertain = dayTasks.filter(t => t.subject === '娱乐').reduce((sum, t) => sum + (t.actualTime || 0), 0) / 60;
+
+studyTime.push(study.toFixed(1));
+exerciseTime.push(exercise.toFixed(1));
+entertainTime.push(entertain.toFixed(1));
+}
+
+if (charts.dailyTime) charts.dailyTime.destroy();
+
+charts.dailyTime = new Chart(ctx, {
+type: 'bar',
+data: {
+labels: dates,
+datasets: [{
+label: '学习时间(小时)',
+data: studyTime,
+backgroundColor: chartColors.blue,
+}, {
+label: '运动时间(小时)',
+data: exerciseTime,
+backgroundColor: chartColors.green,
+}, {
+label: '娱乐时间(小时)',
+data: entertainTime,
+backgroundColor: chartColors.red,
+}]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'top' }
+},
+scales: {
+y: { beginAtZero: true }
+}
+}
+});
+}
+
+function renderCategoryPieChart() {
+const ctx = document.getElementById('categoryPieChart');
+if (!ctx) return;
+
+const categoryTime = {};
+appData.tasks.filter(t => t.completed).forEach(task => {
+if (!categoryTime[task.subject]) categoryTime[task.subject] = 0;
+categoryTime[task.subject] += task.actualTime || 0;
+});
+
+const labels = Object.keys(categoryTime);
+const data = Object.values(categoryTime);
+const colors = labels.map(label => chartColors[subjectColors[label]] || chartColors.blue);
+
+if (charts.categoryPie) charts.categoryPie.destroy();
+
+charts.categoryPie = new Chart(ctx, {
+type: 'pie',
+data: {
+labels: labels,
+datasets: [{
+data: data,
+backgroundColor: colors,
+}]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'right' },
+tooltip: {
+callbacks: {
+label: function(context) {
+const label = context.label || '';
+const value = context.parsed || 0;
+const hours = (value / 60).toFixed(1);
+return `${label}: ${hours}小时`;
+}
+}
+}
+}
+}
+});
+}
+
+function renderCategoryDailyChart() {
+const ctx = document.getElementById('categoryDailyChart');
+if (!ctx) return;
+
+const startDate = new Date(document.getElementById('statsStartDate').value);
+const endDate = new Date(document.getElementById('statsEndDate').value);
+
+const dates = [];
+const subjectData = {};
+
+for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+const dateStr = d.toDateString();
+dates.push((d.getMonth() + 1) + '/' + d.getDate());
+
+const dayTasks = appData.tasks.filter(t => {
+const taskDate = new Date(t.createdAt || Date.now()).toDateString();
+return taskDate === dateStr && t.completed;
+});
+
+dayTasks.forEach(task => {
+if (!subjectData[task.subject]) {
+subjectData[task.subject] = new Array(dates.length).fill(0);
+}
+subjectData[task.subject][dates.length - 1] += (task.actualTime || 0) / 60;
+});
+}
+
+const datasets = Object.keys(subjectData).map(subject => ({
+label: subject,
+data: subjectData[subject].map(v => v.toFixed(1)),
+backgroundColor: chartColors[subjectColors[subject]] || chartColors.blue,
+}));
+
+if (charts.categoryDaily) charts.categoryDaily.destroy();
+
+charts.categoryDaily = new Chart(ctx, {
+type: 'bar',
+data: {
+labels: dates,
+datasets: datasets
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'top' }
+},
+scales: {
+x: { stacked: true },
+y: { stacked: true, beginAtZero: true }
+}
+}
+});
+}
+
+// ========== 成绩分析图表 ==========
+function refreshScoreAnalysis() {
+renderScoreTrendChart();
+renderScoreRadarChart();
+renderWeaknessRadarChart();
+renderTargetGapChart();
+renderScorePositionChart();
+renderPerformancePieChart();
+}
+
+function renderScoreTrendChart() {
+const ctx = document.getElementById('scoreTrendChart');
+if (!ctx) return;
+
+const startDate = new Date(document.getElementById('scoreStartDate').value);
+const endDate = new Date(document.getElementById('scoreEndDate').value);
+
+const filteredScores = appData.scores.filter(s => {
+const scoreDate = new Date(s.date);
+return scoreDate >= startDate && scoreDate <= endDate;
+}).sort((a, b) => new Date(a.date) - new Date(b.date));
+
+const subjectMap = {};
+filteredScores.forEach(score => {
+if (!subjectMap[score.subject]) {
+subjectMap[score.subject] = { dates: [], scores: [] };
+}
+subjectMap[score.subject].dates.push(score.date);
+subjectMap[score.subject].scores.push(score.myScore);
+});
+
+const allDates = [...new Set(filteredScores.map(s => s.date))].sort();
+
+const datasets = Object.keys(subjectMap).map(subject => ({
+label: subject,
+data: allDates.map(date => {
+const score = filteredScores.find(s => s.subject === subject && s.date === date);
+return score ? score.myScore : null;
+}),
+borderColor: chartColors[subjectColors[subject]] || chartColors.blue,
+backgroundColor: chartColors[subjectColors[subject]] || chartColors.blue,
+tension: 0.3,
+spanGaps: true
+}));
+
+if (charts.scoreTrend) charts.scoreTrend.destroy();
+
+charts.scoreTrend = new Chart(ctx, {
+type: 'line',
+data: {
+labels: allDates,
+datasets: datasets
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'top' }
+},
+scales: {
+y: { beginAtZero: false, min: 60, max: 110 }
+}
+}
+});
+}
+
+function renderScoreRadarChart() {
+const ctx = document.getElementById('scoreRadarChart');
+if (!ctx) return;
+
+const subjectAvg = {};
+appData.scores.forEach(score => {
+if (!subjectAvg[score.subject]) {
+subjectAvg[score.subject] = { total: 0, count: 0, max: score.maxScore };
+}
+subjectAvg[score.subject].total += score.myScore;
+subjectAvg[score.subject].count++;
+});
+
+const subjects = Object.keys(subjectAvg);
+const avgScores = subjects.map(s => {
+const avg = subjectAvg[s].total / subjectAvg[s].count;
+const max = subjectAvg[s].max;
+return ((avg / max) * 100).toFixed(1);
+});
+
+if (charts.scoreRadar) charts.scoreRadar.destroy();
+
+charts.scoreRadar = new Chart(ctx, {
+type: 'radar',
+data: {
+labels: subjects,
+datasets: [{
+label: '平均得分率(%)',
+data: avgScores,
+backgroundColor: 'rgba(59, 130, 246, 0.2)',
+borderColor: chartColors.blue,
+pointBackgroundColor: chartColors.blue,
+}]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+scales: {
+r: { beginAtZero: true, max: 100 }
+}
+}
+});
+}
+
+function renderWeaknessRadarChart() {
+const ctx = document.getElementById('weaknessRadarChart');
+if (!ctx) return;
+
+const subjectGap = {};
+appData.scores.forEach(score => {
+if (!subjectGap[score.subject]) {
+subjectGap[score.subject] = { totalGap: 0, count: 0 };
+}
+const gap = ((score.topScore - score.myScore) / score.maxScore) * 100;
+subjectGap[score.subject].totalGap += gap;
+subjectGap[score.subject].count++;
+});
+
+const subjects = Object.keys(subjectGap);
+const gapScores = subjects.map(s => {
+return (subjectGap[s].totalGap / subjectGap[s].count).toFixed(1);
+});
+
+if (charts.weaknessRadar) charts.weaknessRadar.destroy();
+
+charts.weaknessRadar = new Chart(ctx, {
+type: 'radar',
+data: {
+labels: subjects,
+datasets: [{
+label: '与最高分差距(%)',
+data: gapScores,
+backgroundColor: 'rgba(239, 68, 68, 0.2)',
+borderColor: chartColors.red,
+pointBackgroundColor: chartColors.red,
+}]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+scales: {
+r: { beginAtZero: true }
+}
+}
+});
+}
+
+function renderTargetGapChart() {
+const ctx = document.getElementById('targetGapChart');
+if (!ctx) return;
+
+const recentScores = appData.scores.slice(0, 15);
+const labels = recentScores.map(s => `${s.subject}${s.examName}`);
+const myScores = recentScores.map(s => s.myScore);
+
+if (charts.targetGap) charts.targetGap.destroy();
+
+charts.targetGap = new Chart(ctx, {
+type: 'bar',
+data: {
+labels: labels,
+datasets: [{
+label: '目标分',
+data: recentScores.map(s => 100),
+backgroundColor: 'rgba(239, 68, 68, 0.5)',
+}, {
+label: '实际得分',
+data: myScores,
+backgroundColor: chartColors.blue,
+}]
+},
+options: {
+indexAxis: 'y',
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'top' }
+},
+scales: {
+x: { beginAtZero: true, max: 120 }
+}
+}
+});
+}
+
+function renderScorePositionChart() {
+const ctx = document.getElementById('scorePositionChart');
+if (!ctx) return;
+
+const recentScores = appData.scores.slice(0, 20);
+const labels = recentScores.map(s => `${s.subject}-${s.examName}`);
+const topScores = recentScores.map(s => s.topScore || s.maxScore);
+const myScores = recentScores.map(s => s.myScore);
+const avgScores = recentScores.map(s => s.avgScore);
+
+if (charts.scorePosition) charts.scorePosition.destroy();
+
+charts.scorePosition = new Chart(ctx, {
+type: 'bar',
+data: {
+labels: labels,
+datasets: [{
+label: '班级最高分',
+data: topScores,
+backgroundColor: 'rgba(239, 68, 68, 0.6)',
+}, {
+label: '我的得分',
+data: myScores,
+backgroundColor: chartColors.teal,
+}, {
+label: '班级平均分',
+data: avgScores,
+backgroundColor: 'rgba(234, 179, 8, 0.6)',
+}]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'top' }
+},
+scales: {
+y: { beginAtZero: true, max: 120 }
+}
+}
+});
+}
+
+function renderPerformancePieChart() {
+const ctx = document.getElementById('performancePieChart');
+if (!ctx) return;
+
+let excellent = 0, good = 0, pass = 0, poor = 0;
+
+appData.scores.forEach(score => {
+const percentage = (score.myScore / score.maxScore) * 100;
+if (percentage >= 90) excellent++;
+else if (percentage >= 80) good++;
+else if (percentage >= 60) pass++;
+else poor++;
+});
+
+if (charts.performancePie) charts.performancePie.destroy();
+
+charts.performancePie = new Chart(ctx, {
+type: 'pie',
+data: {
+labels: ['优秀(≥90%)', '良好(80-90%)', '及格(60-80%)', '待提高(<60%)'],
+datasets: [{
+data: [excellent, good, pass, poor],
+backgroundColor: [
+chartColors.green,
+chartColors.blue,
+chartColors.yellow,
+chartColors.red
+],
+}]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+plugins: {
+legend: { display: true, position: 'bottom' },
+tooltip: {
+callbacks: {
+label: function(context) {
+const label = context.label || '';
+const value = context.parsed || 0;
+const total = context.dataset.data.reduce((a, b) => a + b, 0);
+const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+return `${label}: ${value} (${percentage}%)`;
+}
+}
+}
+}
+}
+});
+}
+
+// ========== 标签页切换 ==========
+function switchTab(tabName) {
+document.querySelectorAll('.tab-content').forEach(tab => tab.style.display = 'none');
+document.getElementById('tab-' + tabName).style.display = 'block';
+
+if (tabName === 'stats') {
+setTimeout(refreshStats, 100);
+} else if (tabName === 'scores') {
+setTimeout(refreshScoreAnalysis, 100);
+} else if (tabName === 'scoreList') {
+renderScores();
+} else if (tabName === 'achievements') {
+renderAchievements();
+} else if (tabName === 'rewards') {
+renderRewards();
+} else if (tabName === 'plan') {
+renderTasks();
+}
+}
+
+// ========== 设置 ==========
+function openSettings() {
+document.getElementById('settingUserName').value = appData.userName;
+document.getElementById('settingsModal').classList.add('active');
+}
+
+function closeSettings() {
+document.getElementById('settingsModal').classList.remove('active');
+}
+
+function saveSettings() {
+const userName = document.getElementById('settingUserName').value.trim();
+if (userName) {
+appData.userName = userName;
+}
+saveData();
+updateTopBar();
+closeSettings();
+alert('✓ 设置已保存！');
+}
+
+// ========== 重置所有数据 ==========
+function resetAllData() {
+if (!confirm('⚠️ 确定要重置所有数据吗？\n\n这将清空：\n• 所有学习计划\n• 所有成绩记录\n• 连续打卡天数\n• 所有积分\n• 所有勋章\n• 家长密码\n\n此操作不可恢复！')) {
+return;
+}
+    
+if (!confirm('⚠️ 最后确认：真的要删除所有数据并恢复到0天0计划的初始状态吗？')) {
+return;
+}
+    
+// 清除本地存储
+localStorage.removeItem('studyAppDataProMax');
+    
+alert('✓ 数据已重置成功！\n页面将自动刷新，您将看到全新的初始状态（0天0计划）');
+    
+// 延迟刷新，让用户看到提示
+setTimeout(() => {
+location.reload();
+}, 1000);
+}
+
+// ========== 数据管理 ==========
+function backupData() {
+const dataStr = JSON.stringify(appData, null, 2);
+const blob = new Blob([dataStr], { type: 'application/json' });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = `学习数据备份_${new Date().toISOString().split('T')[0]}.json`;
+a.click();
+URL.revokeObjectURL(url);
+alert('✓ 数据备份成功！');
+}
+
+function importData() {
+const input = document.createElement('input');
+input.type = 'file';
+input.accept = '.json';
+input.onchange = function(e) {
+const file = e.target.files[0];
+if (!file) return;
+
+const reader = new FileReader();
+reader.onload = function(event) {
+try {
+const imported = JSON.parse(event.target.result);
+if (confirm('确定要导入数据吗？这将覆盖当前所有数据！')) {
+appData = imported;
+saveData();
+location.reload();
+}
+} catch (err) {
+alert('❌ 数据格式错误，导入失败！');
+}
+};
+reader.readAsText(file);
+};
+input.click();
+}
+
+function clearAllPlansWithCheck() {
+requirePassword('clearPlans', '⚠️ 清空学习计划需要家长密码验证', () => {
+clearAllPlans();
+});
+}
+
+function clearAllPlans() {
+if (!confirm('⚠️ 确定要清空所有学习计划吗？此操作不可恢复！')) return;
+if (!confirm('⚠️ 再次确认：真的要删除所有学习任务吗？')) return;
+
+appData.tasks = [];
+saveData();
+renderTasks();
+alert('✓ 学习计划已清空！');
+}
+
+// ========== 初始化与事件监听 ==========
+window.onload = function() {
+init();
+    
+setTimeout(() => {
+const daysElement = document.getElementById('continuousDays');
+const countElement = document.getElementById('completedCount');
+        
+animateNumber(daysElement, 0, appData.continuousDays, 2000);
+animateNumber(countElement, 0, appData.completedPlans, 2500);
+}, 300);
+    
+setInterval(() => {
+if (timerState.isRunning) {
+saveData();
+}
+}, 30000);
+    
+setInterval(checkAndUpdateDays, 3600000);
+};
+
+document.addEventListener('DOMContentLoaded', function() {
+const verifyInput = document.getElementById('passwordVerifyInput');
+if (verifyInput) {
+verifyInput.addEventListener('keypress', function(e) {
+if (e.key === 'Enter') {
+verifyPassword();
+}
+});
+}
+
+const passwordInput = document.getElementById('parentPasswordInput');
+const confirmInput = document.getElementById('parentPasswordConfirm');
+    
+if (passwordInput) {
+passwordInput.addEventListener('input', function() {
+const password = this.value;
+const strengthBar = document.getElementById('passwordStrengthBar');
+const hint = document.getElementById('passwordHint');
+            
+if (password.length === 0) {
+strengthBar.style.width = '0%';
+hint.textContent = '密码长度: 4-8位，仅支持数字和字母';
+hint.className = 'text-xs text-gray-500 mt-1';
+} else if (password.length < 4) {
+strengthBar.style.width = '25%';
+strengthBar.style.backgroundColor = '#ef4444';
+hint.textContent = '密码太短，至少需要4位';
+hint.className = 'text-xs text-red-500 mt-1';
+} else if (!/^[a-zA-Z0-9]+$/.test(password)) {
+strengthBar.style.width = '25%';
+strengthBar.style.backgroundColor = '#ef4444';
+hint.textContent = '只能包含数字和字母';
+hint.className = 'text-xs text-red-500 mt-1';
+} else if (password.length >= 4 && password.length <= 5) {
+strengthBar.style.width = '50%';
+strengthBar.style.backgroundColor = '#f59e0b';
+hint.textContent = '密码强度：中等';
+hint.className = 'text-xs text-orange-500 mt-1';
+} else if (password.length >= 6) {
+strengthBar.style.width = '100%';
+strengthBar.style.backgroundColor = '#10b981';
+hint.textContent = '密码强度：强';
+hint.className = 'text-xs text-green-500 mt-1';
+}
+});
+}
+    
+if (confirmInput) {
+confirmInput.addEventListener('input', function() {
+const password = document.getElementById('parentPasswordInput').value;
+const confirm = this.value;
+const hint = document.getElementById('confirmHint');
+            
+if (confirm.length === 0) {
+hint.textContent = '';
+} else if (password === confirm) {
+hint.textContent = '✓ 密码一致';
+hint.className = 'text-xs text-green-500 mt-1';
+} else {
+hint.textContent = '✗ 密码不一致';
+hint.className = 'text-xs text-red-500 mt-1';
+}
+});
+}
+});
+</script>
+</body>
+</html>
